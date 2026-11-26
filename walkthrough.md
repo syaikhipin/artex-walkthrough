@@ -4,6 +4,7 @@
 **Platform:** ARTEX (Autonomous Penetration Testing Console), self-hosted on campus-pc at https://artex.arifin.uk
 **LLM:** Opencode Go (`hy4-flash-free`) via the OpenAI-compatible Go endpoint
 **Targets:** (1) testphp.vulnweb.com — blocked by network egress, see §4; (2) OWASP Juice Shop v20.4.0, self-hosted on Modal — see §5
+**Code & source:** this walkthrough lives at [github.com/syaikhipin/artex-walkthrough](https://github.com/syaikhipin/artex-walkthrough) (published via GitHub Pages); ARTEX itself is open source at [github.com/BaaRai/ARTEX](https://github.com/BaaRai/ARTEX)
 
 > Status: complete. §1–§2 LLM setup verified in-app; §4 documents the
 > blocked public target; §5–§6 document the successful run against the
