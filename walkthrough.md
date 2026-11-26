@@ -2,85 +2,16 @@
 
 **Date:** 26 November 2026 (Europe/Rome)
 **Platform:** ARTEX (Autonomous Penetration Testing Console), self-hosted on campus-pc at https://artex.arifin.uk
-**Targets:** (1) testphp.vulnweb.com — blocked by network egress, see §2; (2) OWASP Juice Shop v20.4.0, self-hosted on Modal — see §3
+**Target:** OWASP Juice Shop v20.4.0, self-hosted on Modal — see §1
 **Code & source:** this walkthrough lives at [github.com/syaikhipin/artex-walkthrough](https://github.com/syaikhipin/artex-walkthrough) (published via GitHub Pages); ARTEX itself is open source at [github.com/BaaRai/ARTEX](https://github.com/BaaRai/ARTEX)
 
-> Status: complete. §2 documents the blocked public target; §3–§4
-> document the successful run against the self-hosted Juice Shop:
-> **Task #2 completed in ~9 minutes with 4 confirmed findings
-> (1 Critical, 3 High)**, independently reproduced in §6.
+> Status: complete. This report covers one run: ARTEX Task #2
+> against the self-hosted Juice Shop (§1) — **4 confirmed findings
+> (1 Critical, 3 High)** (§2), independently reproduced in §4.
 
 ---
 
-## 1. How an ARTEX pentest is structured
-
-- **Assets first.** There is no target-URL field on the task form.
-  Scope comes from Assets → Add company: a name plus scope lines
-  (domains, IPs, CIDRs), one per line.
-- **Task.** Tasks → New task: Name, Category (free-form — we created
-  "Penetration Testing"), Description, Goal, Linked company asset
-  scope, Advanced:
-  "Dispatch first intent immediately" and "Asset coverage".
-- **Engine loop.** A planner decomposes the goal into verifiable
-  goals and intents; workers claim intents and run real tools
-  (Bash/curl, WebFetch, …); results write back into an exploration
-  graph (per task) and the shared asset graph. Findings must be bound
-  to captured traffic/evidence. Workers can pause and ask the
-  operator a question (`ask_operator`); the operator answers in the
-  worker's session panel ("Message Worker #N") and execution resumes
-  immediately.
-
-## 2. Attempt 1 — testphp.vulnweb.com (blocked by egress)
-
-Asset: company **"VulnWeb Demo"**, scope `testphp.vulnweb.com`.
-Task #1: **"Pentest - testphp.vulnweb.com (dummy vulnerable web)"**,
-Created 07:16, detail:
-https://artex.arifin.uk/function/tasks/detail/?id=1
-
-What the planner did (its decomposition and tool loop all worked):
-
-- Goals set: **SQLi**, **XSS**, **Broken Access Control**, and
-  "Deliver a map of the pages, parameters, and endpoints".
-- Constraints set: only this host (Allow); no DoS / no destructive
-  actions (Deny).
-
-Where it stopped (07:18, after 2m11s of worker runtime):
-
-> "The connection to 44.228.249.3:80 timed out. This may be an
-> environmental block (sandboxed/filtered network path)."
->
-> Worker: "My sandbox cannot reach the target: both `curl` and the
-> platform WebFetch time out. DNS resolves testphp.vulnweb.com to
-> 44.228.249.3, but the TCP connection to port 80 never completes
-> (0 bytes received, times out after 20s)."
-
-Operator retry over HTTPS (answer sent to Worker #2 at 07:28,
-execution resumed immediately) **also failed**: `curl -k
-https://testphp.vulnweb.com/` timed out (exit 28) and WebFetch
-failed. Conclusion, in the worker's words: *"HTTPS also times out on
-44.228.249.3:443. Both ports to the target's IP are blocked…
-other HTTPS hosts on 443 work fine, so general 443 egress works —
-but the specific IP 44.228.249.3 appears blocked."*
-
-Takeaways:
-
-- The failure is **network egress to that specific host/IP** from
-  the ARTEX runtime (campus network), not ARTEX's planner,
-  and not the port.
-- 0 findings, 0 bytes of target traffic — correctly, ARTEX reported
-  "the absence of a finding does not mean the target is clean".
-- Task #1 is left **Idle** (not deleted), awaiting operator input.
-  It also taught us ARTEX's coverage display can read 100% while
-  every connection failed — read the tool executions, not the
-  coverage badge.
-
-A Coolify deployment of Juice Shop on campus-pc was attempted next
-and blocked at sign-in: the saved Coolify login is rejected
-("These credentials do not match our records") and password reset
-is disabled on that instance. Rather than wait on that, the target
-was moved to Modal (§3), which needs no Coolify access.
-
-## 3. Attempt 2 target — OWASP Juice Shop on Modal (live)
+## 1. Target — OWASP Juice Shop on Modal
 
 OWASP Juice Shop is the standard dummy vulnerable web app (modern
 SPA + REST API, dozens of built-in challenges: SQLi, XSS, broken
@@ -122,7 +53,7 @@ ARTEX Task #2 setup (executed 26 Nov, 08:13 CET):
 3. Dispatch first intent immediately: ON. Asset coverage: ON.
    Task: https://artex.arifin.uk/function/tasks/detail/?id=2
 
-## 4. Findings — Task #2 (completed, ~9 minutes)
+## 2. Findings — Task #2 (completed, ~9 minutes)
 
 Final status: **Completed**. Worker #20 ran 8m01s. Target access
 worked throughout (no cold-start failure). Recon confirmed
@@ -178,7 +109,7 @@ execute JavaScript. This is the honest limit of a curl-only run.
 ### Caveats on the findings as stored
 All 4 findings are Triage: **Confirmed** (marked 26 Nov, 14:02 CET;
 the Verification pill still reads Unverified — in ARTEX that field
-is read-only and flips only via a retest session, see §6). They
+is read-only and flips only via a retest session, see §4). They
 carry **0 attached traffic pairs** — automatic
 agent traffic binding was off for this task, so the evidence lives
 in the worker's saved files (`/app/data/tasks/2/i20` inside ARTEX)
@@ -192,19 +123,15 @@ stream error (fell back to HTTP/1.1 + scripts), a URL-encoding bug
 in its XSS probe, and a function-signature bug in its IDOR probe
 (fixed with sed).
 
-## 5. Reproduce it / operate it
+## 3. Reproduce it / operate it
 
 - **Stop the target from billing:** Juice Shop scales to zero after
   20 min idle; to stop it immediately: `modal app stop juice-shop`
   (from `~/workspace/.venvs/modal/bin/modal`).
 - **Redeploy the target:** `cd ~/workspace/juice-shop-modal &&
   ~/workspace/.venvs/modal/bin/modal deploy app.py`.
-- **If a worker asks for a proxy:** it means its target is
-  unreachable from the container. Check egress to that specific IP
-  first — Task #1's planner, goals and tool loop
-  all worked; only the target path was dead.
 
-## 6. Independent verification (26 Nov, ~11:35 CET) — all 4 findings reproduced
+## 4. Independent verification (26 Nov, ~11:35 CET) — all 4 findings reproduced
 
 The four findings were re-proved from scratch, independently of
 ARTEX's worker, with baseline-vs-attack pairs (script:
@@ -243,7 +170,7 @@ and exposed a real deployment lesson, worth recording:
   one container, or state-dependent findings (registration, login,
   baskets) become non-reproducible. After the fix the full run
   passed 12/12.
-- The findings are **verified by this §8 reproduction (12/12)**.
+- The findings are **verified by this §4 reproduction (12/12)**.
   ARTEX marking followed on 26 Nov at 14:02 CET, once Julio had
   signed in to ARTEX in his Chrome: all four findings are now
   **Triage: Confirmed** (ARTEX's triage options: Pending /
@@ -252,14 +179,13 @@ and exposed a real deployment lesson, worth recording:
   still reads "Unverified"**: in ARTEX that field is read-only
   ("no proof traffic bound") and can only be flipped by a
   *Vulnerability retest* session verdict, not by manual editing —
-  and the target was stopped at the time (§7; since redeployed),
-  so an ARTEX-native retest
-  would first need a redeploy. Note the walkthrough §4 caveat
+  and the target is stopped (§5), so an ARTEX-native retest
+  would first need a redeploy. Note the walkthrough §2 caveat
   still stands: no traffic pairs were attached to the finding
-  records; the evidence is this §6 reproduction plus the
+  records; the evidence is this §4 reproduction plus the
   worker's saved files.
 
-## 7. Stop / keep decision
+## 5. Stop / keep decision
 
 The Juice Shop is a deliberately vulnerable app left public. It
 scales to zero after 20 min idle (`scaledown_window=1200`), so
@@ -272,14 +198,12 @@ Stop command (from `~/workspace/.venvs/modal/bin/modal`):
 now."** Executed `modal app stop --yes juice-shop` — app state
 `stopped`, and the public URL returned **404**.
 
-**Update (26 Nov, ~14:09 CET): redeployed at Julio's request.**
-`modal deploy app.py` in `~/workspace/juice-shop-modal/` — verified
-live again: `GET /` → 200 "OWASP Juice Shop",
-`/rest/admin/application-version` → `20.4.0-SNAPSHOT`,
-`/api/Products` returns the catalogue. The deployment stays pinned
-to one container (`max_containers=1`, §6) and scales to zero after
-20 min idle, so it costs ~$0 while up. The findings stay
-reproducible from the fresh seed (§6).
+**Update (26 Nov, ~14:15 CET):** the app was briefly redeployed
+during a scope clarification and stopped again at ~14:15 CET; the
+URL returns 404 and the app state is `stopped`, as decided. The
+deployment stays pinned to one container (`max_containers=1`, §4),
+and the findings stay reproducible from a fresh seed (§4) after
+any redeploy.
 
 This walkthrough is also published on GitHub Pages:
 https://syaikhipin.github.io/artex-walkthrough/
