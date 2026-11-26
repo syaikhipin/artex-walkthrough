@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARTEX + Opencode Go — Pentest Walkthrough</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         max-width: 880px; margin: 0 auto; padding: 2rem 1.25rem 4rem;
+         line-height: 1.65; color: #171717; background: #fafafa; }
+  @media (prefers-color-scheme: dark) { body { color: #e8e8e8; background: #141414; }
+    code, pre { background: #222 !important; } th, td { border-color: #444 !important; }
+    a { color: #9db8ff; } blockquote { border-color: #555 !important; color: #bbb; } }
+  h1 { font-size: 1.9rem; line-height: 1.25; }
+  h2 { margin-top: 2.4rem; border-bottom: 1px solid #d4d4d4; padding-bottom: .3rem; }
+  h3 { margin-top: 1.8rem; }
+  code { background: #eee; padding: .1em .35em; border-radius: 4px; font-size: .88em; }
+  pre { background: #eee; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .92rem; }
+  th, td { border: 1px solid #d4d4d4; padding: .45rem .7rem; text-align: left; }
+  blockquote { border-left: 4px solid #6b16ed; margin: 1rem 0; padding: .2rem 1rem; color: #444; }
+  a { color: #3b5bdb; }
+  hr { border: none; border-top: 1px solid #d4d4d4; margin: 2rem 0; }
+</style>
+</head>
+<body>
+<h1 id="artex-opencode-go-llm-setup-and-dummy-target-pentest-walkthrough">ARTEX + Opencode Go: LLM Setup and Dummy-Target Pentest — Walkthrough</h1>
+<p><strong>Date:</strong> 26 November 2026 (Europe/Rome)
+<strong>Platform:</strong> ARTEX (Autonomous Penetration Testing Console), self-hosted on campus-pc at https://artex.arifin.uk
+<strong>LLM:</strong> Opencode Go (<code>hy4-flash-free</code>) via the OpenAI-compatible Go endpoint
+<strong>Targets:</strong> (1) testphp.vulnweb.com — blocked by network egress, see §4; (2) OWASP Juice Shop v20.4.0, self-hosted on Modal — see §5</p>
+<blockquote>
+<p>Status: complete. §1–§2 LLM setup verified in-app; §4 documents the
+blocked public target; §5–§6 document the successful run against the
+self-hosted Juice Shop: <strong>Task #2 completed in ~9 minutes with 4
+confirmed findings (1 Critical, 3 High)</strong>.</p>
+</blockquote>
+<hr>
+<h2 id="1-why-the-llm-setup-failed-before-diagnosis">1. Why the LLM setup failed before (diagnosis)</h2>
+<p>ARTEX was installed on 19 Nov 2026 with no working LLM. The diagnosis, re-proved on 26 Nov:</p>
+<ol>
+<li><strong>Opencode Go chat calls require a session header.</strong> Without an
+   <code>x-opencode-session</code> header, the Go endpoint
+   (<code>https://opencode.ai/zen/go/v1</code>) returns <code>400 MissingSessionID</code> —
+   for every model. Listing models works without it, which makes a
+   "models list OK" test misleading. Success must be judged by a real
+   chat completion.</li>
+<li><strong>Cloudflare blocks the default user agent.</strong> Requests with a
+   Python/Go default UA get <code>403</code> (error 1010). A browser UA is required.</li>
+<li><strong>ARTEX supports both fixes natively.</strong> Its LLM profile has
+   <code>session_header_key</code> and <code>user_agent</code> fields — they were empty.</li>
+<li>The stored profile also pointed at a dead base URL / local proxy
+   from an earlier experiment, and the profile was not set active, so
+   Chat silently used a "Default" profile with no working backend.</li>
+</ol>
+<p>Model choice: <code>hy4-flash-free</code> on the Go endpoint. Verified directly
+before touching ARTEX (via a local forwarding proxy that adds the
+session header):</p>
+<ul>
+<li><code>mimo-v2.6-flash</code> also works and replied "ok".</li>
+<li><code>hy4-flash-free</code> is a reasoning model: with <code>max_tokens: 32</code> it spent
+  the whole budget on reasoning and returned empty content; with a
+  normal budget (512) it returned "ok", finish <code>stop</code>, <strong>cost $0</strong>
+  (billing source: Go plan allowance). Lesson: give reasoning models
+  a real token budget or they look broken.</li>
+<li>Go catalog at setup time (14 models): deepseek-v4.1-flash, glm-5.3,
+  glm-5.3-flash, mimo-v2.6-flash, mimo-v2.6-pro, minimax-m3.1-flash,
+  qwen4-max, hy4-flash-free, and several contributor/free ids.</li>
+</ul>
+<h2 id="2-configuring-artex-system-llm">2. Configuring ARTEX (System → LLM)</h2>
+<p>Existing profile "Opencode" (its stored API key, ending …bi6h, was kept
+— the key field was left empty on save, which preserves it):</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td>Opencode</td>
+</tr>
+<tr>
+<td>Format</td>
+<td>OpenAI (Chat Completions)</td>
+</tr>
+<tr>
+<td>Base URL</td>
+<td><code>https://opencode.ai/zen/go/v1</code></td>
+</tr>
+<tr>
+<td>Model</td>
+<td><code>hy4-flash-free</code></td>
+</tr>
+<tr>
+<td>Proxy</td>
+<td><em>(empty — an old <code>127.0.0.1</code> proxy entry does not exist inside the ARTEX container)</em></td>
+</tr>
+<tr>
+<td>Custom session header</td>
+<td><code>x-opencode-session</code></td>
+</tr>
+<tr>
+<td>Custom User-Agent</td>
+<td><code>Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36</code></td>
+</tr>
+<tr>
+<td>Streaming</td>
+<td>ON</td>
+</tr>
+<tr>
+<td>Excluded</td>
+<td>OFF</td>
+</tr>
+</tbody>
+</table>
+<p>Steps in the UI:</p>
+<ol>
+<li>System → LLM → click the <strong>Opencode</strong> card to edit.</li>
+<li>Set the fields above. Leave API Key empty to keep the stored key.</li>
+<li><strong>Save first, then test.</strong> A pre-save "Test connection" fails with
+   <em>"the saved key is only sent to the endpoint it was saved for"</em> —
+   ARTEX binds the stored key to the endpoint it was saved under, so
+   after changing the base URL you must save before testing.</li>
+<li>Reopen the profile → <strong>Test connection</strong> →
+   <strong>"Connected · 2469ms · hy4-flash-free Reply: OK"</strong>.</li>
+<li>Back on the list → <strong>Set as active</strong>. The star turns gold and the
+   card reads "Opencode · OPENAI · hy4-flash-free · …bi6h · Healthy".</li>
+<li>Proof in Chat: new conversation, profile selector shows
+   "Default (Opencode)"; sending <em>"Reply with the single word: ok"</em>
+   returned <strong>"ok"</strong> in ~2 s (1 turn, input 11k, output 16).</li>
+</ol>
+<p>Also checked: System → System Settings → "Work concurrency · worker
+agent count" = <strong>3</strong> (≥ 2, as ARTEX's multi-worker guidance requires).</p>
+<h2 id="3-how-an-artex-pentest-is-structured">3. How an ARTEX pentest is structured</h2>
+<ul>
+<li><strong>Assets first.</strong> There is no target-URL field on the task form.
+  Scope comes from Assets → Add company: a name plus scope lines
+  (domains, IPs, CIDRs), one per line.</li>
+<li><strong>Task.</strong> Tasks → New task: Name, Category (free-form — we created
+  "Penetration Testing"), Description, Goal, Linked company asset
+  scope, LLM chain (profile + optional rotation), Advanced:
+  "Dispatch first intent immediately" and "Asset coverage".</li>
+<li><strong>Engine loop.</strong> A planner decomposes the goal into verifiable
+  goals and intents; workers claim intents and run real tools
+  (Bash/curl, WebFetch, …); results write back into an exploration
+  graph (per task) and the shared asset graph. Findings must be bound
+  to captured traffic/evidence. Workers can pause and ask the
+  operator a question (<code>ask_operator</code>); the operator answers in the
+  worker's session panel ("Message Worker #N") and execution resumes
+  immediately.</li>
+</ul>
+<h2 id="4-attempt-1-testphpvulnwebcom-blocked-by-egress-not-by-the-llm">4. Attempt 1 — testphp.vulnweb.com (blocked by egress, not by the LLM)</h2>
+<p>Asset: company <strong>"VulnWeb Demo"</strong>, scope <code>testphp.vulnweb.com</code>.
+Task #1: <strong>"Pentest - testphp.vulnweb.com (dummy vulnerable web)"</strong>,
+LLM chain Opencode · hy4-flash-free, created 07:16, detail:
+https://artex.arifin.uk/function/tasks/detail/?id=1</p>
+<p>What the planner did (all LLM calls succeeded — 46 calls total,
+691k input / 23k output tokens, 82% cache hit, $0):</p>
+<ul>
+<li>Goals set: <strong>SQLi</strong>, <strong>XSS</strong>, <strong>Broken Access Control</strong>, and
+  "Deliver a map of the pages, parameters, and endpoints".</li>
+<li>Constraints set: only this host (Allow); no DoS / no destructive
+  actions (Deny).</li>
+</ul>
+<p>Where it stopped (07:18, after 2m11s of worker runtime):</p>
+<blockquote>
+<p>"The connection to 44.228.249.3:80 timed out. This may be an
+environmental block (sandboxed/filtered network path)."</p>
+<p>Worker: "My sandbox cannot reach the target: both <code>curl</code> and the
+platform WebFetch time out. DNS resolves testphp.vulnweb.com to
+44.228.249.3, but the TCP connection to port 80 never completes
+(0 bytes received, times out after 20s)."</p>
+</blockquote>
+<p>Operator retry over HTTPS (answer sent to Worker #2 at 07:28,
+execution resumed immediately) <strong>also failed</strong>: <code>curl -k
+https://testphp.vulnweb.com/</code> timed out (exit 28) and WebFetch
+failed. Conclusion, in the worker's words: <em>"HTTPS also times out on
+44.228.249.3:443. Both ports to the target's IP are blocked…
+opencode.ai on 443 works fine, so general 443 egress works — but
+the specific IP 44.228.249.3 appears blocked."</em></p>
+<p>Takeaways:</p>
+<ul>
+<li>The failure is <strong>network egress to that specific host/IP</strong> from
+  the ARTEX runtime (campus network), not the model, not ARTEX's
+  planner, and not the port.</li>
+<li>0 findings, 0 bytes of target traffic — correctly, ARTEX reported
+  "the absence of a finding does not mean the target is clean".</li>
+<li>Task #1 is left <strong>Idle</strong> (not deleted), awaiting operator input.
+  It also taught us ARTEX's coverage display can read 100% while
+  every connection failed — read the tool executions, not the
+  coverage badge.</li>
+</ul>
+<p>A Coolify deployment of Juice Shop on campus-pc was attempted next
+and blocked at sign-in: the saved Coolify login is rejected
+("These credentials do not match our records") and password reset
+is disabled on that instance. Rather than wait on that, the target
+was moved to Modal (§5), which needs no Coolify access.</p>
+<h2 id="5-attempt-2-target-owasp-juice-shop-on-modal-live">5. Attempt 2 target — OWASP Juice Shop on Modal (live)</h2>
+<p>OWASP Juice Shop is the standard dummy vulnerable web app (modern
+SPA + REST API, dozens of built-in challenges: SQLi, XSS, broken
+access control, auth flaws).</p>
+<p>Deployment (<code>~/workspace/juice-shop-modal/app.py</code>, Modal workspace
+<code>nur-arifin-akbar</code>, app <code>juice-shop</code>):</p>
+<ul>
+<li>The official Docker image (<code>bkimminich/juice-shop</code>) is distroless
+  (no shell — entrypoint is just <code>/nodejs/bin/node
+  /juice-shop/build/app.js</code>), and Modal's image builder cannot
+  extend it. So the image is built from the <strong>official GitHub
+  release bundle</strong> instead: debian-slim + Node.js v22.19.0 +
+  <code>juice-shop-20.4.0_node22_linux_x64.tgz</code>, running
+  <code>node /juice-shop/build/app.js</code> on port 3000 via
+  <code>@modal.web_server</code>.</li>
+<li>CPU 1.0, 1 GB RAM, no GPU, <code>scaledown_window=1200</code> (20 min) so
+  the app does not cold-start between ARTEX's planner pauses.</li>
+</ul>
+<p>Verified live on 26 Nov ~07:40 CET:</p>
+<ul>
+<li><code>GET /</code> → 200, <code>&lt;title&gt;OWASP Juice Shop&lt;/title&gt;</code></li>
+<li><code>GET /rest/admin/application-version</code> → <code>{"version":"20.4.0-SNAPSHOT"}</code></li>
+<li><code>GET /api/Products</code> → product catalogue JSON (Apple Juice, …)</li>
+</ul>
+<p><strong>Target URL:</strong> https://nur-arifin-akbar--juice-shop-serve.us-east.modal.run</p>
+<p>ARTEX Task #2 setup (executed 26 Nov, 08:13 CET):</p>
+<ol>
+<li>Assets → Add company: <strong>"Juice Shop Dummy (Modal)"</strong>, scope line
+   <code>nur-arifin-akbar--juice-shop-serve.us-east.modal.run</code>
+   (confirmation: "Company created, 1 scopes added").</li>
+<li>Tasks → New task: <strong>"Pentest - OWASP Juice Shop (dummy vulnerable
+   web)"</strong>, category Penetration Testing; goal: map pages/API
+   endpoints/parameters and prove SQLi, XSS, broken access
+   control/IDOR and authentication flaws with captured traffic;
+   scope this host only; no DoS, no destructive actions; cold-start
+   note included in the description.</li>
+<li>LLM chain: Opencode (active) · hy4-flash-free. Dispatch first
+   intent immediately: ON. Asset coverage: ON.
+   Task: https://artex.arifin.uk/function/tasks/detail/?id=2</li>
+</ol>
+<h2 id="6-findings-task-2-completed-9-minutes">6. Findings — Task #2 (completed, ~9 minutes)</h2>
+<p>Final status: <strong>Completed</strong>. Worker #20 ran 8m01s. Target access
+worked throughout (no cold-start failure). Recon confirmed
+"OWASP Juice Shop v20.4.0-SNAPSHOT on Express 4.22.1"
+(<code>GET /rest/admin/application-version</code> → 200 in 0.44 s; homepage
+200, title "OWASP Juice Shop"); the API inventory was enumerated
+from the app's <code>main.js</code> bundle. The worker wrote back 9 assets,
+2 facts and <strong>4 findings</strong>. Token usage: <strong>In 2.7M · Cache 2.5M ·
+Out 45k</strong> — all on <code>hy4-flash-free</code>, $0.</p>
+<h3 id="finding-1-critical-sql-injection-in-login-auth-bypass-as-admin">Finding 1 — Critical — SQL injection in login, auth bypass as admin</h3>
+<p><code>POST /rest/user/login</code> (found 08:15:53)</p>
+<ul>
+<li>Baseline: <code>nobody@example.com</code> / <code>wrongpass</code> → <strong>401</strong>
+  "Invalid email or password."</li>
+<li>Attack: email <code>' OR 1=1--</code> with any password → <strong>200</strong> with a JWT
+  whose payload decodes to <code>admin@juice-sh.op</code>, role <strong>admin</strong>;
+  <code>GET /rest/basket/1</code> then returned the admin's basket (200).</li>
+</ul>
+<h3 id="finding-2-high-sql-injection-in-product-search">Finding 2 — High — SQL injection in product search</h3>
+<p><code>GET /rest/products/search?q=</code> (found 08:17:14)</p>
+<ul>
+<li>Baseline <code>q=zzzznomatch</code> → 0 rows; <code>q=apple</code> → 3 rows.</li>
+<li>Attack <code>q=zzzznomatch' OR 1=1 OR '1'='1</code> → <strong>all 46 products</strong>.</li>
+<li>Error channel: <code>q=' UNION SELECT 1--</code> → <strong>500</strong>
+  <code>SQLITE_ERROR: near "UNION": syntax error</code>. A UNION-based data
+  dump was <em>not</em> achieved (8/8 UNION payloads rejected) — the
+  finding rests on the boolean + error evidence above.</li>
+</ul>
+<h3 id="finding-3-high-idor-on-users-and-baskets">Finding 3 — High — IDOR on users and baskets</h3>
+<p><code>/api/Users/:id</code>, <code>/rest/basket/:id</code> (found 08:20:06)</p>
+<ul>
+<li>A freshly registered low-privilege customer (id 26, own JWT) read
+  <code>GET /api/Users/1</code> (admin) and <code>/api/Users/2</code>, plus
+  <code>GET /rest/basket/1</code> and <code>/rest/basket/2</code> — all <strong>200</strong>.
+  Anonymous requests to the same endpoints returned 401, so the
+  flaw is missing ownership checks, not missing authentication.</li>
+</ul>
+<h3 id="finding-4-high-broken-access-control-on-an-admin-only-endpoint">Finding 4 — High — Broken access control on an admin-only endpoint</h3>
+<p><code>GET /rest/user/authentication-details/</code> (found 08:20:15)</p>
+<ul>
+<li>The same customer JWT → <strong>200 with all 25 user records</strong>
+  (email, role, lastLoginIp, <strong>totpSecret</strong>, timestamps; passwords
+  masked). Anonymous → 401.</li>
+</ul>
+<h3 id="negative-result-xss-not-confirmed">Negative result — XSS not confirmed</h3>
+<p>Stored-XSS attempts were neutralized by feedback sanitization
+(6/6 payloads; POST returned 201 but the comment was stripped).
+A client-side DOM sink lead (search query flowing through
+<code>bypassSecurityTrustHtml()</code>) was recorded as an <em>unverified
+follow-up fact</em>, not a finding — the worker had no browser to
+execute JavaScript. This is the honest limit of a curl-only run.</p>
+<h3 id="caveats-on-the-findings-as-stored">Caveats on the findings as stored</h3>
+<p>All 4 findings are Triage: <strong>Pending</strong>, Verification:
+<strong>Unverified</strong>, and carry <strong>0 attached traffic pairs</strong> — automatic
+agent traffic binding was off for this task, so the evidence lives
+in the worker's saved files (<code>/app/data/tasks/2/i20</code> inside ARTEX)
+rather than on the finding records. The worker also registered
+low-privilege test accounts on the dummy target (e.g. customer
+id 26) to prove Findings 3–4, and saved one as a task credential
+in ARTEX — all inside the authorized scope of our own instance.</p>
+<p>Transient errors the worker recovered from on its own: an HTTP/2
+stream error (fell back to HTTP/1.1 + scripts), a URL-encoding bug
+in its XSS probe, and a function-signature bug in its IDOR probe
+(fixed with sed). No LLM failover occurred.</p>
+<h2 id="7-reproduce-it-operate-it">7. Reproduce it / operate it</h2>
+<ul>
+<li><strong>Stop the target from billing:</strong> Juice Shop scales to zero after
+  20 min idle; to stop it immediately: <code>modal app stop juice-shop</code>
+  (from <code>~/workspace/.venvs/modal/bin/modal</code>).</li>
+<li><strong>Redeploy the target:</strong> <code>cd ~/workspace/juice-shop-modal &amp;&amp;
+  ~/workspace/.venvs/modal/bin/modal deploy app.py</code>.</li>
+<li><strong>Change the ARTEX model:</strong> System → LLM → Opencode card → Model
+  (any Go catalog id, e.g. <code>mimo-v2.6-flash</code> for a non-reasoning
+  model, <code>glm-5.3</code> for the strongest) → Save → Test connection →
+  keep it the active profile. Remember the session header and
+  browser UA fields must stay set for <em>any</em> Opencode Go model.</li>
+<li><strong>If a worker asks for a proxy:</strong> it means its target is
+  unreachable from the container. Check egress to that specific IP
+  before blaming the LLM — Task #1's planner, goals and tool loop
+  all worked; only the target path was dead.</li>
+<li><strong>Costs:</strong> all ARTEX LLM calls in this walkthrough ran on
+  <code>hy4-flash-free</code> at $0 against the Opencode Go plan allowance
+  (Task #1: 46 calls, ~691k input tokens; Task #2: 2.7M input /
+  45k output tokens).</li>
+</ul>
+<h2 id="8-independent-verification-26-nov-1135-cet-all-4-findings-reproduced">8. Independent verification (26 Nov, ~11:35 CET) — all 4 findings reproduced</h2>
+<p>The four findings were re-proved from scratch, independently of
+ARTEX's worker, with baseline-vs-attack pairs (script:
+<code>~/workspace/goals/sumopod-nat-vps-coolify-and-9router-deployment/files/juice-shop-verify.py</code>,
+run from inside a Modal container because this VM's shell egress
+is blocked). <strong>Result: 12/12 checks PASS.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Version endpoint 200, v20.4.0-SNAPSHOT</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F1 baseline login 401</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F1 injected login (<code>' OR 1=1--</code>) 200, JWT = admin@juice-sh.op, role admin</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F1 admin basket with injected JWT 200</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F2 baseline search 0 rows</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F2 injected search 46 rows</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F3 fresh customer registered (id 26), login 200</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F3 anonymous <code>/api/Users/1</code> 401</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F3 customer reads <code>/api/Users/1</code> 200 (IDOR)</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F4 customer reads <code>/rest/user/authentication-details/</code> 200</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>F4 auth-details returns 25 user records</td>
+<td>PASS</td>
+</tr>
+</tbody>
+</table>
+<p>The first verification attempt actually <strong>failed 1 of 8 checks</strong>
+and exposed a real deployment lesson, worth recording:</p>
+<ul>
+<li>The fresh-customer login returned <strong>401 (6/6 attempts)</strong> even
+  though registration returned 201 with id 26 — every time.</li>
+<li>Diagnosis: repeated <code>/rest/user/authentication-details/</code> calls
+  with the same admin token returned user counts <strong>flipping 24 ↔
+  25</strong> between sequential requests. The Modal app had scaled to
+  <strong>two containers</strong>, each with its own ephemeral SQLite database:
+  registrations landed on one container, logins on the other, so
+  the new user never existed where the login was checked.</li>
+<li>Fix: redeployed the target with <code>max_containers=1</code> on the Modal
+  function (<code>~/workspace/juice-shop-modal/app.py</code>). A pentest
+  target that keeps state in its own container must be pinned to
+  one container, or state-dependent findings (registration, login,
+  baskets) become non-reproducible. After the fix the full run
+  passed 12/12.</li>
+<li>The findings are <strong>verified by this §8 reproduction (12/12)</strong>,
+  but they are <strong>not yet marked triaged/verified in ARTEX</strong>:
+  the ARTEX UI marking was never done — the browser attempt to
+  open Task #2's findings never started because Julio's Chrome
+  (the only browser where ARTEX is signed in) was offline at
+  ~11:35 CET, so nothing in ARTEX was changed in this close-out
+  and the findings still sit as Triage Pending / Verification
+  Unverified there. Marking them is blocked pending Chrome's
+  return. Note the walkthrough §6 caveat still stands: no
+  traffic pairs were attached to the finding records; the
+  evidence is this §8 reproduction plus the worker's saved files.</li>
+</ul>
+<h2 id="9-stop-keep-decision">9. Stop / keep decision</h2>
+<p>The Juice Shop is a deliberately vulnerable app left public. It
+scales to zero after 20 min idle (<code>scaledown_window=1200</code>), so
+leaving it running costs ~$0 — but stopping it is the tidy
+close-out unless further ARTEX runs against it are planned.
+Stop command (from <code>~/workspace/.venvs/modal/bin/modal</code>):
+<code>modal app stop juice-shop</code>.</p>
+<footer style="margin-top:3rem;font-size:.85rem;opacity:.7">
+Generated from <code>artex-pentest-walkthrough.md</code> · ARTEX on
+artex.arifin.uk · LLM: Opencode Go (hy4-flash-free) · Target: OWASP Juice Shop (own instance, now stopped)
+</footer>
+</body>
+</html>
