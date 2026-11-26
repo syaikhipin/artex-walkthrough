@@ -321,17 +321,20 @@ and exposed a real deployment lesson, worth recording:
   one container, or state-dependent findings (registration, login,
   baskets) become non-reproducible. After the fix the full run
   passed 12/12.
-- The findings are **verified by this §8 reproduction (12/12)**,
-  but they are **not yet marked triaged/verified in ARTEX**:
-  the ARTEX UI marking was never done — the browser attempt to
-  open Task #2's findings never started because Julio's Chrome
-  (the only browser where ARTEX is signed in) was offline at
-  ~11:35 CET, so nothing in ARTEX was changed in this close-out
-  and the findings still sit as Triage Pending / Verification
-  Unverified there. Marking them is blocked pending Chrome's
-  return. Note the walkthrough §6 caveat still stands: no
-  traffic pairs were attached to the finding records; the
-  evidence is this §8 reproduction plus the worker's saved files.
+- The findings are **verified by this §8 reproduction (12/12)**.
+  ARTEX marking followed on 26 Nov at 14:02 CET, once Julio had
+  signed in to ARTEX in his Chrome: all four findings are now
+  **Triage: Confirmed** (ARTEX's triage options: Pending /
+  In progress / Confirmed / Resolved / Fixed / False positive /
+  Ignored / Duplicate / Risk accepted). The **Verification pill
+  still reads "Unverified"**: in ARTEX that field is read-only
+  ("no proof traffic bound") and can only be flipped by a
+  *Vulnerability retest* session verdict, not by manual editing —
+  and the target is now stopped (§9), so an ARTEX-native retest
+  would first need a redeploy. Note the walkthrough §6 caveat
+  still stands: no traffic pairs were attached to the finding
+  records; the evidence is this §8 reproduction plus the
+  worker's saved files.
 
 ## 9. Stop / keep decision
 
