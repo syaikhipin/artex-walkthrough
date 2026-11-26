@@ -1,8 +1,8 @@
-# ARTEX + Opencode Go: LLM Setup and Dummy-Target Pentest — Walkthrough
+# ARTEX: LLM Setup and Dummy-Target Pentest — Walkthrough
 
 **Date:** 26 November 2026 (Europe/Rome)
 **Platform:** ARTEX (Autonomous Penetration Testing Console), self-hosted on campus-pc at https://artex.arifin.uk
-**LLM:** Opencode Go (`hy4-flash-free`) via the OpenAI-compatible Go endpoint
+**LLM:** the configured LLM, via its OpenAI-compatible endpoint
 **Targets:** (1) testphp.vulnweb.com — blocked by network egress, see §4; (2) OWASP Juice Shop v20.4.0, self-hosted on Modal — see §5
 **Code & source:** this walkthrough lives at [github.com/syaikhipin/artex-walkthrough](https://github.com/syaikhipin/artex-walkthrough) (published via GitHub Pages); ARTEX itself is open source at [github.com/BaaRai/ARTEX](https://github.com/BaaRai/ARTEX)
 
@@ -17,12 +17,11 @@
 
 ARTEX was installed on 19 Nov 2026 with no working LLM. The diagnosis, re-proved on 26 Nov:
 
-1. **Opencode Go chat calls require a session header.** Without an
-   `x-opencode-session` header, the Go endpoint
-   (`https://opencode.ai/zen/go/v1`) returns `400 MissingSessionID` —
-   for every model. Listing models works without it, which makes a
-   "models list OK" test misleading. Success must be judged by a real
-   chat completion.
+1. **The endpoint's chat calls require a session header.** Without
+   the session header it requires, chat calls return
+   `400 MissingSessionID` — for every model. Listing models works
+   without it, which makes a "models list OK" test misleading.
+   Success must be judged by a real chat completion.
 2. **Cloudflare blocks the default user agent.** Requests with a
    Python/Go default UA get `403` (error 1010). A browser UA is required.
 3. **ARTEX supports both fixes natively.** Its LLM profile has
@@ -31,51 +30,45 @@ ARTEX was installed on 19 Nov 2026 with no working LLM. The diagnosis, re-proved
    from an earlier experiment, and the profile was not set active, so
    Chat silently used a "Default" profile with no working backend.
 
-Model choice: `hy4-flash-free` on the Go endpoint. Verified directly
-before touching ARTEX (via a local forwarding proxy that adds the
-session header):
-
-- `mimo-v2.6-flash` also works and replied "ok".
-- `hy4-flash-free` is a reasoning model: with `max_tokens: 32` it spent
-  the whole budget on reasoning and returned empty content; with a
-  normal budget (512) it returned "ok", finish `stop`, **cost $0**
-  (billing source: Go plan allowance). Lesson: give reasoning models
-  a real token budget or they look broken.
-- Go catalog at setup time (14 models): deepseek-v4.1-flash, glm-5.3,
-  glm-5.3-flash, mimo-v2.6-flash, mimo-v2.6-pro, minimax-m3.1-flash,
-  qwen4-max, hy4-flash-free, and several contributor/free ids.
+Model choice: the configured model is a reasoning model. It was
+verified directly before touching ARTEX (via a local forwarding
+proxy that adds the session header): with `max_tokens: 32` it spent
+the whole budget on reasoning and returned empty content; with a
+normal budget (512) it returned "ok", finish `stop`, **cost $0**
+(billing source: the plan allowance). Lesson: give reasoning models
+a real token budget or they look broken.
 
 ## 2. Configuring ARTEX (System → LLM)
 
-Existing profile "Opencode" (its stored API key, ending …bi6h, was kept
-— the key field was left empty on save, which preserves it):
+The existing LLM profile (its stored API key, ending …bi6h, was
+kept — the key field was left empty on save, which preserves it):
 
 | Field | Value |
 |---|---|
-| Name | Opencode |
+| Name | the active profile |
 | Format | OpenAI (Chat Completions) |
-| Base URL | `https://opencode.ai/zen/go/v1` |
-| Model | `hy4-flash-free` |
+| Base URL | the provider's OpenAI-compatible endpoint |
+| Model | the configured model |
 | Proxy | *(empty — an old `127.0.0.1` proxy entry does not exist inside the ARTEX container)* |
-| Custom session header | `x-opencode-session` |
+| Custom session header | set (the header the endpoint requires) |
 | Custom User-Agent | `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36` |
 | Streaming | ON |
 | Excluded | OFF |
 
 Steps in the UI:
 
-1. System → LLM → click the **Opencode** card to edit.
+1. System → LLM → click the profile card to edit.
 2. Set the fields above. Leave API Key empty to keep the stored key.
 3. **Save first, then test.** A pre-save "Test connection" fails with
    *"the saved key is only sent to the endpoint it was saved for"* —
    ARTEX binds the stored key to the endpoint it was saved under, so
    after changing the base URL you must save before testing.
 4. Reopen the profile → **Test connection** →
-   **"Connected · 2469ms · hy4-flash-free Reply: OK"**.
+   **"Connected · 2469ms · Reply: OK"**.
 5. Back on the list → **Set as active**. The star turns gold and the
-   card reads "Opencode · OPENAI · hy4-flash-free · …bi6h · Healthy".
+   card reads "… · OPENAI · …bi6h · Healthy".
 6. Proof in Chat: new conversation, profile selector shows
-   "Default (Opencode)"; sending *"Reply with the single word: ok"*
+   the configured profile as default; sending *"Reply with the single word: ok"*
    returned **"ok"** in ~2 s (1 turn, input 11k, output 16).
 
 Also checked: System → System Settings → "Work concurrency · worker
@@ -103,7 +96,7 @@ agent count" = **3** (≥ 2, as ARTEX's multi-worker guidance requires).
 
 Asset: company **"VulnWeb Demo"**, scope `testphp.vulnweb.com`.
 Task #1: **"Pentest - testphp.vulnweb.com (dummy vulnerable web)"**,
-LLM chain Opencode · hy4-flash-free, created 07:16, detail:
+LLM chain: the configured profile, created 07:16, detail:
 https://artex.arifin.uk/function/tasks/detail/?id=1
 
 What the planner did (all LLM calls succeeded — 46 calls total,
@@ -129,8 +122,8 @@ execution resumed immediately) **also failed**: `curl -k
 https://testphp.vulnweb.com/` timed out (exit 28) and WebFetch
 failed. Conclusion, in the worker's words: *"HTTPS also times out on
 44.228.249.3:443. Both ports to the target's IP are blocked…
-opencode.ai on 443 works fine, so general 443 egress works — but
-the specific IP 44.228.249.3 appears blocked."*
+other HTTPS hosts on 443 work fine, so general 443 egress works —
+but the specific IP 44.228.249.3 appears blocked."*
 
 Takeaways:
 
@@ -189,7 +182,7 @@ ARTEX Task #2 setup (executed 26 Nov, 08:13 CET):
    control/IDOR and authentication flaws with captured traffic;
    scope this host only; no DoS, no destructive actions; cold-start
    note included in the description.
-3. LLM chain: Opencode (active) · hy4-flash-free. Dispatch first
+3. LLM chain: the configured (active) profile. Dispatch first
    intent immediately: ON. Asset coverage: ON.
    Task: https://artex.arifin.uk/function/tasks/detail/?id=2
 
@@ -202,7 +195,7 @@ worked throughout (no cold-start failure). Recon confirmed
 200, title "OWASP Juice Shop"); the API inventory was enumerated
 from the app's `main.js` bundle. The worker wrote back 9 assets,
 2 facts and **4 findings**. Token usage: **In 2.7M · Cache 2.5M ·
-Out 45k** — all on `hy4-flash-free`, $0.
+Out 45k** — all on the configured model, $0.
 
 ### Finding 1 — Critical — SQL injection in login, auth bypass as admin
 `POST /rest/user/login` (found 08:15:53)
@@ -248,8 +241,10 @@ follow-up fact*, not a finding — the worker had no browser to
 execute JavaScript. This is the honest limit of a curl-only run.
 
 ### Caveats on the findings as stored
-All 4 findings are Triage: **Pending**, Verification:
-**Unverified**, and carry **0 attached traffic pairs** — automatic
+All 4 findings are Triage: **Confirmed** (marked 26 Nov, 14:02 CET;
+the Verification pill still reads Unverified — in ARTEX that field
+is read-only and flips only via a retest session, see §8). They
+carry **0 attached traffic pairs** — automatic
 agent traffic binding was off for this task, so the evidence lives
 in the worker's saved files (`/app/data/tasks/2/i20` inside ARTEX)
 rather than on the finding records. The worker also registered
@@ -269,19 +264,17 @@ in its XSS probe, and a function-signature bug in its IDOR probe
   (from `~/workspace/.venvs/modal/bin/modal`).
 - **Redeploy the target:** `cd ~/workspace/juice-shop-modal &&
   ~/workspace/.venvs/modal/bin/modal deploy app.py`.
-- **Change the ARTEX model:** System → LLM → Opencode card → Model
-  (any Go catalog id, e.g. `mimo-v2.6-flash` for a non-reasoning
-  model, `glm-5.3` for the strongest) → Save → Test connection →
-  keep it the active profile. Remember the session header and
-  browser UA fields must stay set for *any* Opencode Go model.
+- **Change the ARTEX model:** System → LLM → profile card → Model
+  → Save → Test connection → keep it the active profile. Remember
+  the session header and browser UA fields must stay set for *any*
+  model on this endpoint.
 - **If a worker asks for a proxy:** it means its target is
   unreachable from the container. Check egress to that specific IP
   before blaming the LLM — Task #1's planner, goals and tool loop
   all worked; only the target path was dead.
-- **Costs:** all ARTEX LLM calls in this walkthrough ran on
-  `hy4-flash-free` at $0 against the Opencode Go plan allowance
-  (Task #1: 46 calls, ~691k input tokens; Task #2: 2.7M input /
-  45k output tokens).
+- **Costs:** all ARTEX LLM calls in this walkthrough ran at $0
+  against the plan allowance (Task #1: 46 calls, ~691k input
+  tokens; Task #2: 2.7M input / 45k output tokens).
 
 ## 8. Independent verification (26 Nov, ~11:35 CET) — all 4 findings reproduced
 
@@ -331,7 +324,8 @@ and exposed a real deployment lesson, worth recording:
   still reads "Unverified"**: in ARTEX that field is read-only
   ("no proof traffic bound") and can only be flipped by a
   *Vulnerability retest* session verdict, not by manual editing —
-  and the target is now stopped (§9), so an ARTEX-native retest
+  and the target was stopped at the time (§9; since redeployed),
+  so an ARTEX-native retest
   would first need a redeploy. Note the walkthrough §6 caveat
   still stands: no traffic pairs were attached to the finding
   records; the evidence is this §8 reproduction plus the
@@ -348,9 +342,16 @@ Stop command (from `~/workspace/.venvs/modal/bin/modal`):
 
 **Decision (26 Nov, 13:53 CET): Julio chose "Stop the Juice Shop
 now."** Executed `modal app stop --yes juice-shop` — app state
-`stopped`, and the public URL now returns **404**. To run it again:
-`modal deploy app.py` in `~/workspace/juice-shop-modal/` (the
-findings stay reproducible from a fresh seed; see §8).
+`stopped`, and the public URL returned **404**.
+
+**Update (26 Nov, ~14:09 CET): redeployed at Julio's request.**
+`modal deploy app.py` in `~/workspace/juice-shop-modal/` — verified
+live again: `GET /` → 200 "OWASP Juice Shop",
+`/rest/admin/application-version` → `20.4.0-SNAPSHOT`,
+`/api/Products` returns the catalogue. The deployment stays pinned
+to one container (`max_containers=1`, §8) and scales to zero after
+20 min idle, so it costs ~$0 while up. The findings stay
+reproducible from the fresh seed (§8).
 
 This walkthrough is also published on GitHub Pages:
 https://syaikhipin.github.io/artex-walkthrough/
