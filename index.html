@@ -421,6 +421,14 @@ leaving it running costs ~$0 — but stopping it is the tidy
 close-out unless further ARTEX runs against it are planned.
 Stop command (from <code>~/workspace/.venvs/modal/bin/modal</code>):
 <code>modal app stop juice-shop</code>.</p>
+<p><strong>Decision (26 Nov, 13:53 CET): Julio chose "Stop the Juice Shop
+now."</strong> Executed <code>modal app stop --yes juice-shop</code> — app state
+<code>stopped</code>, and the public URL now returns <strong>404</strong>. To run it again:
+<code>modal deploy app.py</code> in <code>~/workspace/juice-shop-modal/</code> (the
+findings stay reproducible from a fresh seed; see §8).</p>
+<p>This walkthrough is also published on GitHub Pages:
+https://syaikhipin.github.io/artex-walkthrough/
+(source: https://github.com/syaikhipin/artex-walkthrough, gh-pages branch).</p>
 <footer style="margin-top:3rem;font-size:.85rem;opacity:.7">
 Generated from <code>artex-pentest-walkthrough.md</code> · ARTEX on
 artex.arifin.uk · LLM: Opencode Go (hy4-flash-free) · Target: OWASP Juice Shop (own instance, now stopped)

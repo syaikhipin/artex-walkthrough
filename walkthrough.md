@@ -341,3 +341,13 @@ leaving it running costs ~$0 — but stopping it is the tidy
 close-out unless further ARTEX runs against it are planned.
 Stop command (from `~/workspace/.venvs/modal/bin/modal`):
 `modal app stop juice-shop`.
+
+**Decision (26 Nov, 13:53 CET): Julio chose "Stop the Juice Shop
+now."** Executed `modal app stop --yes juice-shop` — app state
+`stopped`, and the public URL now returns **404**. To run it again:
+`modal deploy app.py` in `~/workspace/juice-shop-modal/` (the
+findings stay reproducible from a fresh seed; see §8).
+
+This walkthrough is also published on GitHub Pages:
+https://syaikhipin.github.io/artex-walkthrough/
+(source: https://github.com/syaikhipin/artex-walkthrough, gh-pages branch).
