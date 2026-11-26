@@ -41,8 +41,8 @@ against the self-hosted Juice Shop (§1) — <strong>4 confirmed findings
 <p>OWASP Juice Shop is the standard dummy vulnerable web app (modern
 SPA + REST API, dozens of built-in challenges: SQLi, XSS, broken
 access control, auth flaws).</p>
-<p>Deployment (<code>~/workspace/juice-shop-modal/app.py</code>, Modal workspace
-<code>nur-arifin-akbar</code>, app <code>juice-shop</code>):</p>
+<p>Deployment (<code>~/workspace/juice-shop-modal/app.py</code>, Modal app
+<code>juice-shop</code>):</p>
 <ul>
 <li>The official Docker image (<code>bkimminich/juice-shop</code>) is distroless
   (no shell — entrypoint is just <code>/nodejs/bin/node
@@ -61,11 +61,11 @@ access control, auth flaws).</p>
 <li><code>GET /rest/admin/application-version</code> → <code>{"version":"20.4.0-SNAPSHOT"}</code></li>
 <li><code>GET /api/Products</code> → product catalogue JSON (Apple Juice, …)</li>
 </ul>
-<p><strong>Target URL:</strong> https://nur-arifin-akbar--juice-shop-serve.us-east.modal.run</p>
+<p><strong>Target URL:</strong> the app's Modal URL (workspace hostname omitted)</p>
 <p>ARTEX Task #2 setup (executed 26 Nov, 08:13 CET):</p>
 <ol>
 <li>Assets → Add company: <strong>"Juice Shop Dummy (Modal)"</strong>, scope line
-   <code>nur-arifin-akbar--juice-shop-serve.us-east.modal.run</code>
+   the app's Modal hostname
    (confirmation: "Company created, 1 scopes added").</li>
 <li>Tasks → New task: <strong>"Pentest - OWASP Juice Shop (dummy vulnerable
    web)"</strong>, category Penetration Testing; goal: map pages/API
@@ -227,8 +227,8 @@ and exposed a real deployment lesson, worth recording:</p>
   baskets) become non-reproducible. After the fix the full run
   passed 12/12.</li>
 <li>The findings are <strong>verified by this §4 reproduction (12/12)</strong>.
-  ARTEX marking followed on 26 Nov at 14:02 CET, once Julio had
-  signed in to ARTEX in his Chrome: all four findings are now
+  ARTEX marking followed on 26 Nov at 14:02 CET, once the
+  operator had signed in to ARTEX in Chrome: all four findings are now
   <strong>Triage: Confirmed</strong> (ARTEX's triage options: Pending /
   In progress / Confirmed / Resolved / Fixed / False positive /
   Ignored / Duplicate / Risk accepted). The <strong>Verification pill
@@ -248,8 +248,8 @@ leaving it running costs ~$0 — but stopping it is the tidy
 close-out unless further ARTEX runs against it are planned.
 Stop command (from <code>~/workspace/.venvs/modal/bin/modal</code>):
 <code>modal app stop juice-shop</code>.</p>
-<p><strong>Decision (26 Nov, 13:53 CET): Julio chose "Stop the Juice Shop
-now."</strong> Executed <code>modal app stop --yes juice-shop</code> — app state
+<p><strong>Decision (26 Nov, 13:53 CET): the operator chose to stop the
+Juice Shop.</strong> Executed <code>modal app stop --yes juice-shop</code> — app state
 <code>stopped</code>, and the public URL returned <strong>404</strong>.</p>
 <p><strong>Update (26 Nov, ~14:15 CET):</strong> the app was briefly redeployed
 during a scope clarification and stopped again at ~14:15 CET; the

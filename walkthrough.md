@@ -17,8 +17,8 @@ OWASP Juice Shop is the standard dummy vulnerable web app (modern
 SPA + REST API, dozens of built-in challenges: SQLi, XSS, broken
 access control, auth flaws).
 
-Deployment (`~/workspace/juice-shop-modal/app.py`, Modal workspace
-`nur-arifin-akbar`, app `juice-shop`):
+Deployment (`~/workspace/juice-shop-modal/app.py`, Modal app
+`juice-shop`):
 
 - The official Docker image (`bkimminich/juice-shop`) is distroless
   (no shell — entrypoint is just `/nodejs/bin/node
@@ -37,12 +37,12 @@ Verified live on 26 Nov ~07:40 CET:
 - `GET /rest/admin/application-version` → `{"version":"20.4.0-SNAPSHOT"}`
 - `GET /api/Products` → product catalogue JSON (Apple Juice, …)
 
-**Target URL:** https://nur-arifin-akbar--juice-shop-serve.us-east.modal.run
+**Target URL:** the app's Modal URL (workspace hostname omitted)
 
 ARTEX Task #2 setup (executed 26 Nov, 08:13 CET):
 
 1. Assets → Add company: **"Juice Shop Dummy (Modal)"**, scope line
-   `nur-arifin-akbar--juice-shop-serve.us-east.modal.run`
+   the app's Modal hostname
    (confirmation: "Company created, 1 scopes added").
 2. Tasks → New task: **"Pentest - OWASP Juice Shop (dummy vulnerable
    web)"**, category Penetration Testing; goal: map pages/API
@@ -171,8 +171,8 @@ and exposed a real deployment lesson, worth recording:
   baskets) become non-reproducible. After the fix the full run
   passed 12/12.
 - The findings are **verified by this §4 reproduction (12/12)**.
-  ARTEX marking followed on 26 Nov at 14:02 CET, once Julio had
-  signed in to ARTEX in his Chrome: all four findings are now
+  ARTEX marking followed on 26 Nov at 14:02 CET, once the
+  operator had signed in to ARTEX in Chrome: all four findings are now
   **Triage: Confirmed** (ARTEX's triage options: Pending /
   In progress / Confirmed / Resolved / Fixed / False positive /
   Ignored / Duplicate / Risk accepted). The **Verification pill
@@ -194,8 +194,8 @@ close-out unless further ARTEX runs against it are planned.
 Stop command (from `~/workspace/.venvs/modal/bin/modal`):
 `modal app stop juice-shop`.
 
-**Decision (26 Nov, 13:53 CET): Julio chose "Stop the Juice Shop
-now."** Executed `modal app stop --yes juice-shop` — app state
+**Decision (26 Nov, 13:53 CET): the operator chose to stop the
+Juice Shop.** Executed `modal app stop --yes juice-shop` — app state
 `stopped`, and the public URL returned **404**.
 
 **Update (26 Nov, ~14:15 CET):** the app was briefly redeployed
